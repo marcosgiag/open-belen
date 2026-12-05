@@ -1,0 +1,892 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open Belén</title>
+<style>
+/* Open Belén: pesebre 3D low poly, nocturno. Un solo archivo HTML + Three.js. */
+:root{--noche:#0a1030;--tinta:#f6efe0;--suave:#c9c3d8;--oro:#f4c95d;--panel:rgba(14,20,52,.92);--borde:rgba(255,255,255,.16)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--noche);color:var(--tinta);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+button,input,textarea{font:inherit;color:inherit}
+canvas#escena{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="escena" aria-label="Pesebre 3D colaborativo"></canvas>
+
+<style>
+header{position:fixed;top:0;left:0;right:0;padding:14px 16px 28px;text-align:center;pointer-events:none;background:linear-gradient(rgba(10,16,48,.85),rgba(10,16,48,0))}
+header h1{margin:0;font-family:Georgia,"Times New Roman",serif;font-size:1.7rem;letter-spacing:.02em}
+header h1 span{color:var(--oro)}
+header p{margin:2px 0 0;font-size:.95rem;color:var(--suave)}
+header small{display:inline-block;margin-top:6px;font-size:.72rem;color:var(--suave);border:1px solid var(--borde);border-radius:99px;padding:2px 10px}
+</style>
+<header>
+  <h1>Open <span>Belén</span></h1>
+  <p>Hagamos Belén juntos</p>
+  <small id="contador"></small>
+</header>
+
+<style>
+#ficha,#relato{position:fixed;left:12px;right:12px;bottom:84px;margin:0 auto;max-width:460px;background:var(--panel);border:1px solid var(--borde);border-radius:14px;padding:12px 14px;text-align:center}
+#ficha b{display:block;color:var(--oro);font-size:.9rem}
+#ficha span{display:block;margin-top:4px;font-family:Georgia,serif;font-style:italic;font-size:1.02rem}
+#relato{font-family:Georgia,serif;font-size:1.08rem;border-color:var(--oro)}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;gap:8px;justify-content:center;padding:12px 12px calc(14px + env(safe-area-inset-bottom,0px));background:linear-gradient(rgba(10,16,48,0),rgba(10,16,48,.9))}
+nav button{flex:1;max-width:150px;padding:12px 8px;border-radius:99px;border:1px solid var(--borde);background:var(--panel);font-weight:600;font-size:.92rem;cursor:pointer}
+#btnSombra{position:fixed;top:92px;right:12px;padding:7px 12px;border-radius:99px;border:1px solid var(--borde);background:var(--panel);font-size:.78rem;cursor:pointer}
+nav button.principal{background:var(--oro);color:#2a1d00;border-color:var(--oro)}
+</style>
+<div id="ficha" hidden><b></b><span></span></div>
+<div id="relato" hidden></div>
+<button id="btnSombra">Sombreado</button>
+<nav>
+  <button id="btnRecorrido">Recorrido</button>
+  <button id="btnAportar" class="principal">Aportar</button>
+  <button id="btnGuia">Guía</button>
+</nav>
+
+<style>
+.hoja{position:fixed;left:0;right:0;bottom:0;max-height:64vh;overflow:auto;background:var(--panel);border-top:1px solid var(--borde);border-radius:18px 18px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom,0px));z-index:5}
+.hoja>div{max-width:520px;margin:0 auto}
+.hoja h2{margin:0 0 4px;font-family:Georgia,serif;font-size:1.25rem}
+.hoja h3{margin:16px 0 4px;font-size:.98rem;color:var(--oro)}
+.hoja p,.hoja li{font-size:.92rem;line-height:1.45;color:var(--suave)}
+.hoja ol{margin:6px 0;padding-left:20px}
+.cerrar{float:right;border:1px solid var(--borde);background:none;border-radius:99px;padding:4px 12px;cursor:pointer}
+.tipos{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.tipos button{border:1px solid var(--borde);background:none;border-radius:99px;padding:7px 13px;cursor:pointer;font-size:.9rem}
+.tipos button[aria-pressed=true]{background:var(--oro);color:#2a1d00;border-color:var(--oro);font-weight:600}
+label{display:block;margin-top:10px;font-size:.82rem;color:var(--suave)}
+input[type=text],textarea{width:100%;margin-top:4px;padding:10px;border-radius:10px;border:1px solid var(--borde);background:rgba(255,255,255,.06)}
+input[type=color]{margin-top:4px;width:56px;height:36px;border:1px solid var(--borde);border-radius:8px;background:none;padding:2px}
+.accion{margin-top:14px;width:100%;padding:12px;border-radius:12px;border:none;background:var(--oro);color:#2a1d00;font-weight:700;cursor:pointer}
+.secundaria{margin-top:8px;width:100%;padding:10px;border-radius:12px;border:1px solid var(--borde);background:none;cursor:pointer}
+pre{white-space:pre-wrap;word-break:break-word;background:rgba(0,0,0,.35);border:1px solid var(--borde);border-radius:10px;padding:10px;font-size:.8rem;color:var(--tinta);margin:8px 0}
+.nota{font-size:.8rem;border-left:3px solid var(--oro);padding-left:10px;margin-top:12px}
+</style>
+
+<!-- Hoja: Aportar -->
+<section class="hoja" id="hojaAportar" hidden><div>
+  <button class="cerrar" data-cerrar>Cerrar</button>
+  <h2>Sumá tu aporte</h2>
+  <div id="pasoForm">
+    <p>Elegí qué querés sumar al pesebre. No hace falta saber programar.</p>
+    <div class="tipos" id="tipos"></div>
+    <label>Tu nombre<input type="text" id="fAutor" maxlength="40" autocomplete="off"></label>
+    <label id="lIntencion">Tu intención<textarea id="fIntencion" rows="2" maxlength="140"></textarea></label>
+    <label id="lColor">Color<br><input type="color" id="fColor" value="#d8b892"></label>
+    <button class="accion" id="btnSumar">Sumar al pesebre</button>
+  </div>
+  <div id="pasoListo" hidden>
+    <p id="msgListo"></p>
+    <h3>Para que todos lo vean</h3>
+    <p>Por ahora tu aporte se ve solo en este dispositivo. Para que quede en el pesebre de todos, copiá esta línea:</p>
+    <pre id="linea"></pre>
+    <button class="accion" id="btnCopiarLinea">Copiar mi línea</button>
+    <ol>
+      <li>Abrí <b>index.html</b> en el repositorio de GitHub y tocá el lápiz (Editar).</li>
+      <li>Buscá la lista <b>APORTES</b> y pegá tu línea al final.</li>
+      <li>Tocá <b>Proponer cambios</b>. Un compañero la revisa y la aprueba.</li>
+    </ol>
+    <button class="secundaria" id="btnOtro">Sumar otro aporte</button>
+  </div>
+</div></section>
+
+<!-- Hoja: Guía -->
+<section class="hoja" id="hojaGuia" hidden><div>
+  <button class="cerrar" data-cerrar>Cerrar</button>
+  <h2>Cómo construimos Belén</h2>
+  <p>Open Belén es un proyecto abierto: un único archivo <b>index.html</b> con Three.js. Se edita desde el navegador, sin instalar nada.</p>
+
+  <h3>Nivel 1: sumar sin programar</h3>
+  <p>Usá el botón <b>Aportar</b>: elegís una estrella, una casita, una oveja, una palmera o un pastor, y la página te da la línea lista para pegar en GitHub.</p>
+
+  <h3>Nivel 2: crear una figura nueva con IA</h3>
+  <p>Animate a programar un poco. Copiá este pedido, completá tu idea y dáselo a un asistente de IA:</p>
+  <pre id="prompt">Colaboro en Open Belén: un pesebre 3D low poly en un único index.html con Three.js r128 (variable global THREE).
+Quiero agregar una figura nueva: [DESCRIBÍ TU FIGURA, por ejemplo "un pozo de agua"].
+
+Reglas del proyecto:
+1. Escribí una sola función: CONSTRUCTORES.nombre = function(a){ ... } que devuelva un THREE.Group.
+2. Usá solo geometrías primitivas de Three.js y los helpers del proyecto: mat(color), malla(geo, material, x, y, z), esfera(radio), tramo(puntoA, puntoB, radioA, radioB, material) y V(x, y, z).
+3. La figura apoya en y = 0, mira hacia +z y mide menos de 4 unidades de alto y de ancho.
+4. Sin librerías externas, imágenes ni llamadas de red.
+5. Respetá a.color si viene definido.
+6. Explicame línea por línea qué hace el código y cómo probarlo.</pre>
+  <button class="secundaria" id="btnCopiarPrompt">Copiar el pedido</button>
+  <p><b>IA en serio, no a ciegas:</b></p>
+  <ol>
+    <li>Especificá antes de pedir: qué figura, qué tamaño, qué colores.</li>
+    <li>Un cambio chico por vez.</li>
+    <li>Leé la explicación y no pegues nada que no entiendas.</li>
+    <li>Probalo: abrí el archivo en el navegador y mirá tu figura.</li>
+    <li>Todo aporte pasa por la revisión de otra persona antes de aprobarse.</li>
+  </ol>
+
+  <h3>Nivel 3: ingenieros</h3>
+  <p>Flujo tradicional en GitHub: fork, rama, pull request y revisión. Ideas abiertas: nuevos constructores, animaciones, sonido, mejoras de rendimiento y accesibilidad.</p>
+
+  <p class="nota">Prototipo: los aportes que se ven hoy son de ejemplo y el repositorio todavía no está publicado.</p>
+</div></section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+"use strict";
+/* ============================================================
+   1. APORTES  →  acá suma su línea cada persona.
+   Estrella:  { tipo:'estrella', autor:'Tu nombre', intencion:'Tu intención' },
+   En el suelo: { tipo:'casa' | 'oveja' | 'palmera' | 'pastor', autor:'Tu nombre', x:0, z:0, color:'#d8b892' },
+   ============================================================ */
+const APORTES = [
+  { tipo:'casa', autor:'Ejemplo', x:-9, z:-5, color:'#d8b892' },
+  { tipo:'casa', autor:'Ejemplo', x:-13, z:1, color:'#c9a27a' },
+  { tipo:'casa', autor:'Ejemplo', x:9, z:-6, color:'#e3c9a6' },
+  { tipo:'casa', autor:'Ejemplo', x:14, z:-1, color:'#cdb08a' },
+  { tipo:'casa', autor:'Ejemplo', x:-5, z:-11, color:'#dcc0a0' },
+  { tipo:'palmera', autor:'Ejemplo', x:-6, z:-2 },
+  { tipo:'palmera', autor:'Ejemplo', x:6.5, z:-3 },
+  { tipo:'palmera', autor:'Ejemplo', x:12, z:5 },
+  { tipo:'oveja', autor:'Ejemplo', x:-4, z:4 },
+  { tipo:'oveja', autor:'Ejemplo', x:-5.5, z:5.2 },
+  { tipo:'oveja', autor:'Ejemplo', x:-3.2, z:6 },
+  { tipo:'oveja', autor:'Ejemplo', x:4.5, z:5 },
+  { tipo:'pastor', autor:'Ejemplo', x:-6, z:3.5, color:'#7a5b3a' },
+  { tipo:'pastor', autor:'Ejemplo', x:5.5, z:3.8, color:'#5f6b3a' },
+  { tipo:'estrella', autor:'Ejemplo', intencion:'Por la paz en cada familia.' },
+  { tipo:'estrella', autor:'Ejemplo', intencion:'Por quienes pasan la Navidad lejos de casa.' },
+  { tipo:'estrella', autor:'Ejemplo', intencion:'Gracias por este año de cursada.' },
+  { tipo:'estrella', autor:'Ejemplo', intencion:'Por los que rinden finales.' },
+  { tipo:'estrella', autor:'Ejemplo', intencion:'Por los enfermos y quienes los cuidan.' },
+  { tipo:'estrella', autor:'Ejemplo', intencion:'Por más trabajo en equipo.' },
+];
+
+const NOMBRES = { estrella:'Estrella', casa:'Casita', oveja:'Oveja', palmera:'Palmera', pastor:'Pastor' };
+
+/* ============================================================
+   2. ESCENA
+   ============================================================ */
+const lienzo = document.getElementById('escena');
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ canvas: lienzo, antialias: true }); }
+catch (e) { document.querySelector('header p').textContent = 'Tu navegador no pudo iniciar la vista 3D.'; throw e; }
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.62;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#0a1030');
+scene.fog = new THREE.Fog('#141a48', 55, 170);
+
+const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 500);
+camera.position.set(0, 7, 22);
+const controls = new THREE.OrbitControls(camera, lienzo);
+controls.target.set(0, 2.6, 0);
+controls.enableDamping = true;
+controls.maxPolarAngle = 1.5;
+controls.minDistance = 4;
+controls.maxDistance = 48;
+controls.enablePan = false;
+
+/* Luces: luna fría con sombras + relleno del cielo */
+scene.add(new THREE.HemisphereLight('#6f84e8', '#2a2018', 0.3));
+const luna = new THREE.DirectionalLight('#a9c0ff', 0.5);
+luna.position.set(-20, 30, 16);
+luna.castShadow = true;
+luna.shadow.mapSize.set(window.innerWidth < 700 ? 1024 : 2048, window.innerWidth < 700 ? 1024 : 2048);
+luna.shadow.camera.left = -26; luna.shadow.camera.right = 26;
+luna.shadow.camera.top = 26; luna.shadow.camera.bottom = -26;
+luna.shadow.camera.near = 1; luna.shadow.camera.far = 90;
+luna.shadow.bias = -0.0006; luna.shadow.normalBias = 0.03; luna.shadow.radius = 3;
+scene.add(luna);
+
+/* ---------- Helpers que usan todos los constructores ---------- */
+const V = function (x, y, z) { return new THREE.Vector3(x, y, z); };
+let semilla = 7;
+function azar() { semilla = (semilla * 16807) % 2147483647; return semilla / 2147483647; }
+
+/* Material del proyecto: el modo de sombreado lo transforma después */
+function mat(color, extra) {
+  const m = new THREE.MeshStandardMaterial(Object.assign({ color: color, roughness: 0.86, metalness: 0 }, extra || {}));
+  m.userData.reg = true;
+  return m;
+}
+function oro() { return mat('#e8b93c', { metalness: 0.75, roughness: 0.32, emissive: '#4a3500' }); }
+function malla(geo, material, x, y, z) {
+  const m = new THREE.Mesh(geo, material);
+  m.position.set(x || 0, y || 0, z || 0);
+  return m;
+}
+function esfera(r, detalle) { return new THREE.IcosahedronGeometry(r, detalle == null ? 2 : detalle); }
+/* Cilindro entre dos puntos: troncos, brazos, patas, vigas */
+const EJE_Y = new THREE.Vector3(0, 1, 0);
+function tramo(a, b, r1, r2, material, lados) {
+  const d = new THREE.Vector3().subVectors(b, a), largo = d.length();
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r2, r1, largo, lados || 8), material);
+  m.position.copy(a).addScaledVector(d, 0.5);
+  m.quaternion.setFromUnitVectors(EJE_Y, d.normalize());
+  return m;
+}
+/* Resplandor suave para luces, ventanas y estrellas */
+const texBrillo = (function () {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,255,255,.4)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+})();
+function brillo(color, tam, x, y, z) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: texBrillo, color: color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }));
+  s.scale.setScalar(tam);
+  s.position.set(x || 0, y || 0, z || 0);
+  return s;
+}
+
+/* ---------- Cielo, luna y estrellas de fondo ---------- */
+function cielo(radio, abajo, arriba) {
+  return new THREE.Mesh(new THREE.SphereGeometry(radio, 24, 14), new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false,
+    uniforms: { a: { value: new THREE.Color(abajo) }, b: { value: new THREE.Color(arriba) } },
+    vertexShader: 'varying float h; void main(){ h = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform vec3 a; uniform vec3 b; varying float h; void main(){ float t = pow(clamp(h * 1.5 + 0.06, 0.0, 1.0), 0.55); gl_FragColor = vec4(mix(a, b, t), 1.0); }'
+  }));
+}
+scene.add(cielo(220, '#2b3277', '#050719'));
+scene.add(malla(esfera(7, 2), new THREE.MeshBasicMaterial({ color: '#f3f0dc', fog: false }), -75, 85, -120));
+scene.add(brillo('#aab8ff', 70, -75, 85, -120));
+(function () {
+  const n = 700, pos = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const a = azar() * Math.PI * 2, e = azar() * 1.35 + 0.1, r = 190;
+    pos[i * 3] = Math.cos(a) * Math.cos(e) * r; pos[i * 3 + 1] = Math.sin(e) * r; pos[i * 3 + 2] = Math.sin(a) * Math.cos(e) * r;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: '#dfe6ff', size: 1.1, fog: false })));
+})();
+
+/* Entorno para los reflejos del modo Realista */
+let entorno = null;
+try {
+  const pm = new THREE.PMREMGenerator(renderer), es = new THREE.Scene();
+  /* solo materiales básicos: el generador no admite shaders propios */
+  es.background = new THREE.Color('#0c1236');
+  es.add(malla(esfera(9, 1), new THREE.MeshBasicMaterial({ color: '#39428a' }), 0, 2, -40));
+  es.add(malla(esfera(9, 1), new THREE.MeshBasicMaterial({ color: '#2c3474' }), 40, 2, 0));
+  es.add(malla(esfera(9, 1), new THREE.MeshBasicMaterial({ color: '#2c3474' }), -40, 2, 0));
+  es.add(malla(esfera(6, 1), new THREE.MeshBasicMaterial({ color: '#ffb866' }), 0, -2, 30));
+  es.add(malla(esfera(4, 1), new THREE.MeshBasicMaterial({ color: '#dfe8ff' }), -20, 30, -25));
+  entorno = pm.fromScene(es, 0.04).texture;
+  pm.dispose();
+} catch (e) { entorno = null; }
+
+/* ---------- Suelo con relieve, piedras y colinas ---------- */
+(function () {
+  const geo = new THREE.PlaneGeometry(340, 340, 110, 110);
+  geo.rotateX(-Math.PI / 2);
+  const p = geo.attributes.position, col = new Float32Array(p.count * 3);
+  const c1 = new THREE.Color('#7a6648'), c2 = new THREE.Color('#514635'), c = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i), d = Math.sqrt(x * x + z * z);
+    let k = Math.min(Math.max((d - 20) / 34, 0), 1); k = k * k * (3 - 2 * k);
+    const onda = Math.sin(x * 0.19) + Math.cos(z * 0.16) + Math.sin((x + z) * 0.08) * 1.6 + Math.sin(x * 0.05 - z * 0.07) * 2.2;
+    p.setY(i, onda * 1.5 * k + (Math.sin(x * 1.7) * Math.cos(z * 1.9)) * 0.05);
+    const n = 0.5 + 0.5 * Math.sin(x * 0.45 + Math.sin(z * 0.3) * 2) * Math.cos(z * 0.38);
+    c.copy(c1).lerp(c2, n * 0.8 + azar() * 0.2);
+    col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.computeVertexNormals();
+  const suelo = new THREE.Mesh(geo, mat('#ffffff', { vertexColors: true, roughness: 1 }));
+  suelo.userData.sinSombra = true;
+  scene.add(suelo);
+
+  const piedra = mat('#8d8472'), roca = mat('#6f695e');
+  for (let i = 0; i < 16; i++) {               /* sendero hacia el portal */
+    const l = malla(new THREE.CylinderGeometry(0.34 + azar() * 0.2, 0.4 + azar() * 0.2, 0.08, 7), piedra, (azar() - 0.5) * 1.3, 0.03, 3.6 + i * 0.85);
+    l.rotation.y = azar() * 3; scene.add(l);
+  }
+  for (let i = 0; i < 26; i++) {               /* rocas sueltas */
+    const a = azar() * Math.PI * 2, r = 6 + azar() * 22, s = 0.25 + azar() * 0.6;
+    const m = malla(new THREE.DodecahedronGeometry(s, 0), roca, Math.cos(a) * r, s * 0.3, Math.sin(a) * r);
+    m.scale.set(1 + azar() * 0.6, 0.6 + azar() * 0.4, 1 + azar() * 0.5); m.rotation.y = azar() * 3; scene.add(m);
+  }
+  const mata = mat('#5f6b3c');
+  for (let i = 0; i < 34; i++) {               /* matas de pasto seco */
+    const a = azar() * Math.PI * 2, r = 5 + azar() * 20, g = new THREE.Group();
+    for (let j = 0; j < 5; j++) {
+      const h = 0.25 + azar() * 0.3, b = malla(new THREE.ConeGeometry(0.05, h, 4), mata, (azar() - 0.5) * 0.3, h / 2, (azar() - 0.5) * 0.3);
+      b.rotation.set((azar() - 0.5) * 0.6, 0, (azar() - 0.5) * 0.6); g.add(b);
+    }
+    g.position.set(Math.cos(a) * r, 0, Math.sin(a) * r); scene.add(g);
+  }
+  const colina = mat('#3f3a4a', { roughness: 1 });
+  for (let i = 0; i < 16; i++) {               /* colinas lejanas */
+    const a = i / 16 * Math.PI * 2 + azar() * 0.2, r = 95 + azar() * 40;
+    const m = malla(esfera(1, 2), colina, Math.cos(a) * r, -4, Math.sin(a) * r);
+    m.scale.set(26 + azar() * 22, 12 + azar() * 16, 22 + azar() * 20); m.userData.sinSombra = true; scene.add(m);
+  }
+})();
+
+/* ---------- Figura humana ---------- */
+function persona(color, o) {
+  o = o || {};
+  const g = new THREE.Group(), tela = mat(color, { side: THREE.DoubleSide }), piel = mat(o.piel || '#d9a77c', { roughness: 0.7 });
+  const perfil = [[0.44, 0], [0.4, 0.08], [0.3, 0.7], [0.25, 1.0], [0.27, 1.14], [0.2, 1.24], [0.09, 1.3]].map(function (p) { return new THREE.Vector2(p[0], p[1]); });
+  g.add(new THREE.Mesh(new THREE.LatheGeometry(perfil, 16), tela));
+  g.add(tramo(V(0, 1.26, 0), V(0, 1.38, 0), 0.08, 0.07, piel));
+  g.add(malla(esfera(0.19, 2), piel, 0, 1.48, 0));
+  const cinto = malla(new THREE.TorusGeometry(0.3, 0.03, 6, 16), mat(o.cinto || '#3a2a1a'), 0, 0.72, 0);
+  cinto.rotation.x = Math.PI / 2; g.add(cinto);
+  [-1, 1].forEach(function (s) {
+    const hombro = V(s * 0.25, 1.16, 0), codo = V(s * 0.37, 0.88, 0.08);
+    const mano = o.manos === 'juntas' ? V(s * 0.07, 0.98, 0.32) : V(s * 0.31, 0.68, 0.27);
+    g.add(tramo(hombro, codo, 0.085, 0.075, tela));
+    g.add(tramo(codo, mano, 0.075, 0.06, tela));
+    g.add(malla(esfera(0.065, 1), piel, mano.x, mano.y, mano.z));
+  });
+  if (o.velo || o.pelo) {
+    const casco = malla(new THREE.SphereGeometry(o.velo ? 0.22 : 0.205, 16, 10, 0, Math.PI * 2, 0, Math.PI * (o.velo ? 0.6 : 0.42)), mat(o.velo || o.pelo, { side: THREE.DoubleSide }), 0, 1.49, -0.015);
+    casco.rotation.x = o.velo ? -0.55 : -0.95; g.add(casco);
+  }
+  if (o.velo) {
+    const caida = malla(new THREE.CylinderGeometry(0.2, 0.36, 0.95, 14, 1, true, Math.PI * 0.42, Math.PI * 1.16), mat(o.velo, { side: THREE.DoubleSide }), 0, 1.02, -0.02);
+    g.add(caida);
+  }
+  if (o.barba) { const b = malla(esfera(0.11, 1), mat(o.barba), 0, 1.37, 0.12); b.scale.set(1, 1.25, 0.7); g.add(b); }
+  if (o.capa) g.add(malla(new THREE.CylinderGeometry(0.26, 0.5, 1.2, 14, 1, true, Math.PI * 0.4, Math.PI * 1.2), mat(o.capa, { side: THREE.DoubleSide }), 0, 0.62, -0.03));
+  if (o.turbante) {
+    const t = malla(new THREE.TorusGeometry(0.15, 0.08, 7, 14), mat(o.turbante), 0, 1.61, 0); t.rotation.x = Math.PI / 2; g.add(t);
+    g.add(malla(esfera(0.14, 1), mat(o.turbante), 0, 1.66, 0));
+  }
+  if (o.corona) {
+    const d = oro(); d.side = THREE.DoubleSide;
+    g.add(malla(new THREE.CylinderGeometry(0.17, 0.15, 0.12, 12, 1, true), d, 0, 1.69, 0));
+    for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; g.add(malla(new THREE.ConeGeometry(0.04, 0.1, 4), d, Math.cos(a) * 0.165, 1.79, Math.sin(a) * 0.165)); }
+  }
+  if (o.baston) {
+    const madera = mat('#4a3520');
+    g.add(tramo(V(0.36, 0, 0.3), V(0.36, 1.9, 0.3), 0.03, 0.025, madera, 6));
+    const gancho = malla(new THREE.TorusGeometry(0.1, 0.025, 5, 10, Math.PI), madera, 0.26, 1.9, 0.3); g.add(gancho);
+  }
+  if (o.regalo) { g.add(malla(new THREE.BoxGeometry(0.2, 0.16, 0.16), oro(), 0, 0.98, 0.4)); g.add(malla(esfera(0.05, 1), oro(), 0, 1.09, 0.4)); }
+  g.scale.setScalar(o.escala || 1.25);
+  return g;
+}
+
+/* ---------- Animal de cuatro patas (burro, buey, camello) ---------- */
+function cuadrupedo(o) {
+  const g = new THREE.Group(), c = mat(o.color), osc = mat(o.oscuro || '#3a3030');
+  const L = o.largo, R = o.radio, H = o.alto;
+  const cuerpo = malla(esfera(1, 2), c, 0, H, 0); cuerpo.scale.set(R, R * 0.95, L / 2); g.add(cuerpo);
+  [[-1, 1], [1, 1], [-1, -1], [1, -1]].forEach(function (p) {
+    g.add(tramo(V(p[0] * R * 0.55, 0, p[1] * L * 0.34), V(p[0] * R * 0.5, H - R * 0.2, p[1] * L * 0.3), R * 0.17, R * 0.3, c));
+    g.add(malla(new THREE.CylinderGeometry(R * 0.19, R * 0.2, R * 0.22, 7), osc, p[0] * R * 0.55, R * 0.11, p[1] * L * 0.34));
+  });
+  const cab = V(0, o.cabezaY, o.cabezaZ);
+  g.add(tramo(V(0, H + R * 0.25, L * 0.36), cab, R * 0.5, R * 0.3, c));
+  const cabeza = malla(esfera(1, 2), c, 0, cab.y, cab.z + R * 0.35); cabeza.scale.set(R * 0.4, R * 0.42, R * 0.72); cabeza.rotation.x = 0.35; g.add(cabeza);
+  g.add(malla(esfera(R * 0.25, 1), osc, 0, cab.y - R * 0.24, cab.z + R * 0.92));
+  [-1, 1].forEach(function (s) {
+    const oreja = malla(new THREE.ConeGeometry(R * 0.12, o.orejas || R * 0.45, 6), c, s * R * 0.32, cab.y + R * 0.5, cab.z + R * 0.05);
+    oreja.rotation.z = -s * 0.5; g.add(oreja);
+    if (o.cuernos) g.add(tramo(V(s * R * 0.3, cab.y + R * 0.3, cab.z + 0.12), V(s * R * 0.8, cab.y + R * 0.72, cab.z + 0.18), R * 0.1, R * 0.03, mat('#efe6d0'), 6));
+  });
+  if (o.joroba) { const j = malla(esfera(1, 2), c, 0, H + R * 0.8, -L * 0.04); j.scale.set(R * 0.6, R * 0.75, R * 0.8); g.add(j); }
+  if (o.manta) { const m = malla(esfera(1, 2), mat(o.manta), 0, H + 0.03, 0); m.scale.set(R * 1.05, R * 1.0, L * 0.2); g.add(m); }
+  g.add(tramo(V(0, H + R * 0.4, -L * 0.47), V(0, H - R * 0.9, -L * 0.56), R * 0.07, R * 0.04, osc, 5));
+  return g;
+}
+
+/* ---------- El portal: lo esencial, fijo en el centro ---------- */
+let luzPortal, luzFogata, llamas = [];
+(function () {
+  const g = new THREE.Group(), madera = mat('#6b4728'), maderaOsc = mat('#4f3520');
+  const pajas = [mat('#c9a544'), mat('#b8933a'), mat('#d6b655')];
+  [[-3, 1.8], [3, 1.8], [-3, -1.8], [3, -1.8]].forEach(function (p) {
+    g.add(tramo(V(p[0], 0, p[1]), V(p[0] * 0.98, 3.05, p[1]), 0.17, 0.14, madera, 7));
+  });
+  g.add(tramo(V(-3.4, 3.0, 1.8), V(3.4, 3.0, 1.8), 0.12, 0.12, maderaOsc, 6));
+  g.add(tramo(V(-3.4, 3.0, -1.8), V(3.4, 3.0, -1.8), 0.12, 0.12, maderaOsc, 6));
+  g.add(tramo(V(0, 4.45, -2.3), V(0, 4.45, 2.3), 0.13, 0.13, maderaOsc, 6));
+  g.add(tramo(V(0, 3.0, 1.8), V(0, 4.4, 1.8), 0.1, 0.1, maderaOsc, 6));
+  for (let i = 0; i < 13; i++) {                      /* pared del fondo, tabla por tabla */
+    const h = 2.7 + azar() * 0.35, t = malla(new THREE.BoxGeometry(0.44, h, 0.1), i % 2 ? madera : maderaOsc, -2.76 + i * 0.46, h / 2, -1.85);
+    t.rotation.z = (azar() - 0.5) * 0.04; g.add(t);
+  }
+  [-1, 1].forEach(function (s) {                      /* dos aguas de paja */
+    const ala = new THREE.Group();
+    ala.position.set(0, 4.45, 0);
+    ala.rotation.set(0, s > 0 ? 0 : Math.PI, -0.4);
+    ala.add(malla(new THREE.BoxGeometry(3.9, 0.1, 4.5), maderaOsc, 1.95, -0.05, 0));
+    for (let i = 0; i < 7; i++) {
+      const f = malla(new THREE.BoxGeometry(0.66, 0.14, 4.6 + azar() * 0.3), pajas[i % 3], 0.3 + i * 0.56, 0.06 + (6 - i) * 0.012, (azar() - 0.5) * 0.12);
+      f.rotation.z = -0.08; ala.add(f);
+    }
+    g.add(ala);
+    for (let i = 0; i < 3; i++) {                     /* cerco lateral */
+      g.add(tramo(V(s * 3, 0.5 + i * 0.45, -1.8), V(s * 3, 0.5 + i * 0.45, 0.4), 0.05, 0.05, madera, 5));
+    }
+    g.add(tramo(V(s * 3, 0, 0.4), V(s * 3, 1.6, 0.4), 0.09, 0.08, madera, 6));
+  });
+  for (let i = 0; i < 9; i++) {                       /* heno en el piso */
+    const m = malla(esfera(1, 1), pajas[i % 3], (azar() - 0.5) * 4.6, 0.03, (azar() - 0.5) * 2.6);
+    m.scale.set(0.5 + azar() * 0.5, 0.09, 0.4 + azar() * 0.4); g.add(m);
+  }
+
+  /* Pesebre y Niño */
+  [-0.42, 0.42].forEach(function (x) {
+    g.add(tramo(V(x, 0, 0.32), V(x, 0.62, 0.88), 0.04, 0.04, maderaOsc, 5));
+    g.add(tramo(V(x, 0, 0.88), V(x, 0.62, 0.32), 0.04, 0.04, maderaOsc, 5));
+  });
+  g.add(malla(new THREE.BoxGeometry(1.05, 0.08, 0.5), madera, 0, 0.5, 0.6));
+  [-1, 1].forEach(function (s) { const b = malla(new THREE.BoxGeometry(1.05, 0.22, 0.05), madera, 0, 0.61, 0.6 + s * 0.27); b.rotation.x = s * 0.3; g.add(b); });
+  const heno = malla(esfera(1, 2), pajas[2], 0, 0.64, 0.6); heno.scale.set(0.52, 0.15, 0.27); g.add(heno);
+  const fajas = malla(esfera(1, 2), mat('#fbf5e6', { emissive: '#6b5a2a', emissiveIntensity: 0.5 }), -0.04, 0.8, 0.6); fajas.scale.set(0.3, 0.13, 0.15); g.add(fajas);
+  g.add(malla(esfera(0.1, 2), mat('#e6b890', { emissive: '#5a3a1a', emissiveIntensity: 0.4 }), 0.3, 0.84, 0.6));
+  const aureola = malla(new THREE.TorusGeometry(0.16, 0.012, 5, 20), new THREE.MeshBasicMaterial({ color: '#ffe9a0' }), 0.3, 0.86, 0.52); g.add(aureola);
+  g.add(brillo('#ffdf9a', 1.3, 0.1, 0.9, 0.7));
+
+  const maria = persona('#3f6fb5', { velo: '#eef2fa', manos: 'juntas', cinto: '#e8eef8', escala: 1.2 });
+  maria.position.set(-1.25, 0, 0.75); maria.rotation.y = 1.0; g.add(maria);
+  const jose = persona('#7a5230', { pelo: '#3a2a1c', barba: '#3a2a1c', baston: true, capa: '#5a4a35', escala: 1.32 });
+  jose.position.set(1.3, 0, 0.6); jose.rotation.y = -1.0; g.add(jose);
+  const burro = cuadrupedo({ color: '#8d8379', largo: 1.5, radio: 0.36, alto: 0.95, cabezaY: 1.55, cabezaZ: 0.9, orejas: 0.36 });
+  burro.position.set(-2.0, 0, -0.75); burro.rotation.y = 0.75; g.add(burro);
+  const buey = cuadrupedo({ color: '#7a4a2e', largo: 1.8, radio: 0.5, alto: 1.0, cabezaY: 1.3, cabezaZ: 1.05, cuernos: true, oscuro: '#2f211a' });
+  buey.position.set(2.0, 0, -0.8); buey.rotation.y = -0.7; g.add(buey);
+
+  /* Farol colgado de la viga */
+  g.add(tramo(V(0, 2.95, 1.8), V(0, 2.55, 1.8), 0.012, 0.012, maderaOsc, 4));
+  g.add(malla(new THREE.BoxGeometry(0.2, 0.26, 0.2), new THREE.MeshBasicMaterial({ color: '#ffd98a' }), 0, 2.42, 1.8));
+  g.add(malla(new THREE.ConeGeometry(0.2, 0.14, 4), maderaOsc, 0, 2.62, 1.8));
+  g.add(brillo('#ffc46a', 1.5, 0, 2.42, 1.85));
+  luzPortal = new THREE.PointLight('#ffc070', 1.5, 17, 2); luzPortal.position.set(0, 2.4, 1.5); g.add(luzPortal);
+  scene.add(g);
+
+  /* Estrella de Belén */
+  const eg = new THREE.Group(), blanco = new THREE.MeshBasicMaterial({ color: '#fff6d2', fog: false });
+  const e1 = malla(new THREE.OctahedronGeometry(0.8, 0), blanco); e1.scale.set(1, 2.3, 1); eg.add(e1);
+  const e2 = malla(new THREE.OctahedronGeometry(0.8, 0), blanco); e2.scale.set(2.0, 0.55, 0.55); eg.add(e2);
+  const e3 = malla(new THREE.OctahedronGeometry(0.5, 0), blanco); e3.rotation.z = Math.PI / 4; e3.scale.set(1.5, 1.5, 0.6); eg.add(e3);
+  const cola = malla(new THREE.ConeGeometry(0.22, 7, 5), new THREE.MeshBasicMaterial({ color: '#fff0b8', transparent: true, opacity: 0.35, fog: false, depthWrite: false }), 0, -4.2, 0);
+  cola.rotation.x = Math.PI; eg.add(cola);
+  eg.add(brillo('#ffe9a8', 11));
+  eg.position.set(0, 14.5, -3);
+  scene.add(eg);
+  window.__estrellaGuia = e3;
+  const halo = new THREE.PointLight('#fff0b8', 0.45, 60, 1.5); halo.position.set(0, 12, -1); scene.add(halo);
+
+  /* Reyes Magos con sus camellos, en camino */
+  [{ c: '#6d2a86', capa: '#3b1650', x: 9, z: 10, t: null, piel: '#d9a77c', barba: '#e8e4dc' },
+   { c: '#a8322a', capa: '#5c1a15', x: 10.6, z: 11.6, t: '#f1ead8', piel: '#8a5a3c', barba: null },
+   { c: '#1f7a5a', capa: '#0f4030', x: 12.2, z: 13.2, t: null, piel: '#c99872', barba: '#4a3526' }].forEach(function (r, i) {
+    const rey = persona(r.c, { capa: r.capa, corona: !r.t, turbante: r.t, piel: r.piel, barba: r.barba, regalo: true, manos: 'juntas', cinto: '#e8b93c', escala: 1.32 });
+    rey.position.set(r.x, 0, r.z); rey.rotation.y = Math.atan2(-r.x, -r.z); scene.add(rey);
+    const d = Math.sqrt(r.x * r.x + r.z * r.z), cx = r.x + r.x / d * 2.9 + (i - 1) * 1.6, cz = r.z + r.z / d * 2.9 - (i - 1) * 1.6;
+    const cam = cuadrupedo({ color: '#c89b5e', largo: 2.3, radio: 0.52, alto: 1.75, cabezaY: 3.05, cabezaZ: 1.45, joroba: true, manta: r.c, oscuro: '#5a4630', orejas: 0.16 });
+    cam.position.set(cx, 0, cz); cam.rotation.y = Math.atan2(-cx, -cz); scene.add(cam);
+  });
+
+  /* Fogata de los pastores */
+  const f = new THREE.Group(), tronco = mat('#3a281a');
+  for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; f.add(tramo(V(Math.cos(a) * 0.45, 0.06, Math.sin(a) * 0.45), V(-Math.cos(a) * 0.12, 0.3, -Math.sin(a) * 0.12), 0.07, 0.06, tronco, 6)); }
+  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; f.add(malla(new THREE.DodecahedronGeometry(0.13, 0), mat('#77726a'), Math.cos(a) * 0.62, 0.07, Math.sin(a) * 0.62)); }
+  [['#ff7a1a', 0.2, 0.7], ['#ffb02e', 0.14, 0.5], ['#ffe07a', 0.08, 0.32]].forEach(function (l) {
+    const ll = malla(new THREE.ConeGeometry(l[1], l[2], 6), new THREE.MeshBasicMaterial({ color: l[0] }), 0, 0.2 + l[2] / 2, 0); llamas.push(ll); f.add(ll);
+  });
+  f.add(brillo('#ff9a3a', 3.2, 0, 0.5, 0));
+  luzFogata = new THREE.PointLight('#ff9440', 1.3, 12, 2); luzFogata.position.set(0, 0.8, 0); f.add(luzFogata);
+  f.position.set(-5.1, 0, 4.4);
+  scene.add(f);
+})();
+
+/* ============================================================
+   3. CONSTRUCTORES  →  acá suman figuras nuevas quienes programan.
+   Contrato: reciben el aporte (a) y devuelven un THREE.Group apoyado en y = 0,
+   con el frente hacia +z. Helpers disponibles: mat, malla, esfera, tramo, V, brillo.
+   ============================================================ */
+const CONSTRUCTORES = {};
+
+CONSTRUCTORES.estrella = function (a) {
+  const g = new THREE.Group(), m = new THREE.MeshBasicMaterial({ color: a.color || '#ffe08a', fog: false });
+  const cuerpo = new THREE.Group();
+  const v = malla(new THREE.OctahedronGeometry(0.42, 0), m); v.scale.set(1, 2, 1); cuerpo.add(v);
+  const h = malla(new THREE.OctahedronGeometry(0.42, 0), m); h.scale.set(1.7, 0.5, 0.5); cuerpo.add(h);
+  g.add(cuerpo);
+  g.add(brillo(a.color || '#ffe08a', 4.2));
+  /* zona invisible más grande, para que sea fácil tocarla con el dedo */
+  g.add(malla(new THREE.SphereGeometry(2, 6, 5), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })));
+  return g;
+};
+
+CONSTRUCTORES.casa = function (a) {
+  const g = new THREE.Group(), pared = mat(a.color || '#d8b892', { roughness: 0.95 }), borde = mat('#b39672', { roughness: 0.95 });
+  const madera = mat('#4a3520'), luz = new THREE.MeshBasicMaterial({ color: '#ffd27a' });
+  g.add(malla(new THREE.BoxGeometry(2.8, 2.0, 2.4), pared, 0, 1.0, 0));
+  g.add(malla(new THREE.BoxGeometry(1.4, 1.2, 1.5), pared, -0.6, 2.6, -0.35));
+  /* parapetos de la terraza */
+  g.add(malla(new THREE.BoxGeometry(3.0, 0.24, 0.14), borde, 0, 2.1, 1.2));
+  g.add(malla(new THREE.BoxGeometry(3.0, 0.24, 0.14), borde, 0, 2.1, -1.2));
+  g.add(malla(new THREE.BoxGeometry(0.14, 0.24, 2.4), borde, 1.43, 2.1, 0));
+  g.add(malla(new THREE.BoxGeometry(0.14, 0.24, 2.4), borde, -1.43, 2.1, 0));
+  g.add(malla(new THREE.BoxGeometry(1.55, 0.14, 1.65), borde, -0.6, 3.25, -0.35));
+  g.add(malla(new THREE.SphereGeometry(0.55, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), pared, -0.6, 3.3, -0.35));
+  /* puerta con arco */
+  g.add(malla(new THREE.BoxGeometry(0.56, 0.95, 0.08), madera, -0.55, 0.475, 1.21));
+  const arco = malla(new THREE.CylinderGeometry(0.28, 0.28, 0.08, 12, 1, false, -Math.PI / 2, Math.PI), madera, -0.55, 0.95, 1.21);
+  arco.rotation.x = Math.PI / 2; g.add(arco);
+  g.add(malla(new THREE.BoxGeometry(0.8, 0.1, 0.4), borde, -0.55, 0.05, 1.4));
+  /* ventanas encendidas */
+  [[0.65, 1.25, 1.21], [-0.6, 2.7, 0.41]].forEach(function (v) {
+    g.add(malla(new THREE.BoxGeometry(0.46, 0.56, 0.06), madera, v[0], v[1], v[2]));
+    g.add(malla(new THREE.BoxGeometry(0.34, 0.44, 0.08), luz, v[0], v[1], v[2]));
+    g.add(malla(new THREE.BoxGeometry(0.04, 0.44, 0.1), madera, v[0], v[1], v[2]));
+    g.add(brillo('#ffb84a', 1.1, v[0], v[1], v[2] + 0.12));
+  });
+  /* vigas que asoman */
+  for (let i = 0; i < 5; i++) g.add(tramo(V(-1.1 + i * 0.55, 1.8, 1.1), V(-1.1 + i * 0.55, 1.8, 1.42), 0.05, 0.05, madera, 6));
+  /* escalera exterior a la terraza */
+  for (let i = 0; i < 6; i++) g.add(malla(new THREE.BoxGeometry(0.5, 0.33, 0.36), borde, 1.65, 0.165 + i * 0.33, 1.0 - i * 0.36));
+  /* toldo y tinaja */
+  const toldo = malla(new THREE.BoxGeometry(1.1, 0.04, 0.8), mat('#9a3b2e', { side: THREE.DoubleSide }), 0.65, 1.72, 1.6); toldo.rotation.x = 0.3; g.add(toldo);
+  g.add(tramo(V(0.15, 0, 1.95), V(0.15, 1.6, 1.95), 0.03, 0.03, madera, 5));
+  g.add(tramo(V(1.15, 0, 1.95), V(1.15, 1.6, 1.95), 0.03, 0.03, madera, 5));
+  const tinaja = [[0.08, 0], [0.2, 0.12], [0.22, 0.28], [0.12, 0.44], [0.14, 0.5]].map(function (p) { return new THREE.Vector2(p[0], p[1]); });
+  g.add(malla(new THREE.LatheGeometry(tinaja, 12), mat('#a8623a', { side: THREE.DoubleSide }), -1.15, 0, 1.5));
+  return g;
+};
+
+CONSTRUCTORES.oveja = function (a) {
+  const g = new THREE.Group(), lana = mat(a.color || '#efe9dc', { roughness: 1 }), oscuro = mat('#3a3030');
+  [[0, 0.62, 0, 0.36], [0, 0.66, 0.3, 0.3], [0, 0.64, -0.3, 0.32], [0.14, 0.76, 0.05, 0.24], [-0.14, 0.76, -0.08, 0.24], [0, 0.8, 0.22, 0.2], [0, 0.56, -0.5, 0.16]].forEach(function (b) {
+    g.add(malla(esfera(b[3], 1), lana, b[0], b[1], b[2]));
+  });
+  const cabeza = malla(esfera(1, 2), oscuro, 0, 0.8, 0.66); cabeza.scale.set(0.13, 0.15, 0.2); cabeza.rotation.x = 0.4; g.add(cabeza);
+  g.add(malla(esfera(0.13, 1), lana, 0, 0.92, 0.56));
+  [-1, 1].forEach(function (s) {
+    const oreja = malla(new THREE.ConeGeometry(0.05, 0.16, 5), oscuro, s * 0.17, 0.84, 0.6); oreja.rotation.z = s * 1.9; g.add(oreja);
+    g.add(tramo(V(s * 0.17, 0, 0.26), V(s * 0.16, 0.45, 0.24), 0.04, 0.055, oscuro, 6));
+    g.add(tramo(V(s * 0.17, 0, -0.26), V(s * 0.16, 0.45, -0.24), 0.04, 0.055, oscuro, 6));
+  });
+  g.scale.setScalar(1.15);
+  return g;
+};
+
+CONSTRUCTORES.palmera = function (a) {
+  const g = new THREE.Group(), corteza = mat('#7a5a3a', { roughness: 1 }), verde = mat(a.color || '#3f8a4c', { side: THREE.DoubleSide });
+  /* tronco curvo por tramos, con anillos */
+  let p = V(0, 0, 0);
+  const n = 8;
+  for (let i = 0; i < n; i++) {
+    const q = V(Math.sin(i / n * 1.3) * 0.75, (i + 1) * 0.6, 0);
+    g.add(tramo(p, q, 0.24 - i * 0.012, 0.2 - i * 0.012, corteza, 8));
+    const anillo = malla(new THREE.CylinderGeometry(0.235 - i * 0.012, 0.215 - i * 0.012, 0.07, 8), mat('#5f4429'), q.x, q.y, q.z); g.add(anillo);
+    p = q;
+  }
+  const copa = new THREE.Group(); copa.position.copy(p);
+  const anchos = [0.44, 0.38, 0.28, 0.15];
+  for (let i = 0; i < 10; i++) {
+    const fronda = new THREE.Group(); fronda.rotation.y = i / 10 * Math.PI * 2 + (i % 2) * 0.15;
+    let padre = fronda;
+    for (let j = 0; j < 4; j++) {
+      const s = new THREE.Group(); s.rotation.x = j === 0 ? -0.55 + (i % 3) * 0.2 : 0.45;
+      s.add(malla(new THREE.BoxGeometry(anchos[j], 0.035, 0.74), verde, 0, 0, 0.36));
+      padre.add(s);
+      const fin = new THREE.Group(); fin.position.z = 0.72; s.add(fin); padre = fin;
+    }
+    copa.add(fronda);
+  }
+  [[0.16, 0], [-0.1, 0.14], [-0.08, -0.15]].forEach(function (c) { copa.add(malla(esfera(0.13, 1), mat('#4a3320'), c[0], -0.12, c[1])); });
+  g.add(copa);
+  return g;
+};
+
+CONSTRUCTORES.pastor = function (a) {
+  return persona(a.color || '#7a5b3a', { baston: true, turbante: '#e6dcc6', barba: '#5a4632', capa: '#4f4436' });
+};
+
+/* ============================================================
+   3b. SOMBREADO: cuatro maneras de mirar el mismo Belén
+   ============================================================ */
+const MODOS = ['realista', 'suave', 'facetado', 'dibujo'];
+const NOMBRE_MODO = { realista: 'Realista', suave: 'Suave', facetado: 'Facetado', dibujo: 'Dibujo' };
+let modo = 'realista';
+try { const g = localStorage.getItem('open-belen-sombreado'); if (MODOS.indexOf(g) >= 0) modo = g; } catch (e) {}
+function aplicarSombreado() {
+  scene.environment = modo === 'realista' ? entorno : null;
+  scene.traverse(function (o) {
+    if (!o.isMesh) return;
+    if (!o.userData.base) { if (o.material.userData && o.material.userData.reg) o.userData.base = o.material; else return; }
+    const base = o.userData.base;
+    o.receiveShadow = true;
+    o.castShadow = !o.userData.sinSombra;
+    if (modo === 'dibujo') {
+      if (!base.userData.dibujo) base.userData.dibujo = new THREE.MeshToonMaterial({ color: base.color, emissive: base.emissive, emissiveIntensity: base.emissiveIntensity, side: base.side, vertexColors: base.vertexColors });
+      o.material = base.userData.dibujo;
+    } else {
+      base.flatShading = modo === 'facetado';
+      base.envMapIntensity = modo === 'realista' ? 0.38 : 0;
+      base.needsUpdate = true;
+      o.material = base;
+    }
+  });
+  const b = document.getElementById('btnSombra');
+  if (b) b.textContent = 'Sombreado: ' + NOMBRE_MODO[modo];
+}
+document.getElementById('btnSombra').addEventListener('click', function () {
+  modo = MODOS[(MODOS.indexOf(modo) + 1) % MODOS.length];
+  try { localStorage.setItem('open-belen-sombreado', modo); } catch (e) {}
+  aplicarSombreado();
+});
+
+/* ============================================================
+   4. MOTOR: coloca cada aporte en el mundo
+   ============================================================ */
+const tocables = [], estrellas = [];
+function agregar(a) {
+  const fn = CONSTRUCTORES[a.tipo];
+  if (!fn) return null;
+  const g = fn(a);
+  if (a.tipo === 'estrella') {
+    const i = estrellas.length;
+    const ang = -Math.PI / 2 + (((i * 0.618034) % 1) - 0.5) * Math.PI * 1.35;
+    g.position.set(Math.cos(ang) * 32, 9 + ((i * 7.3) % 12), Math.sin(ang) * 32);
+    g.userData.fase = i * 1.7;
+    estrellas.push(g);
+  } else {
+    ubicar(g, Number(a.x) || 0, Number(a.z) || 0);
+  }
+  g.userData.aporte = a;
+  scene.add(g);
+  tocables.push(g);
+  return g;
+}
+function ubicar(g, x, z) {
+  g.position.set(x, 0, z);
+  g.rotation.y = Math.atan2(-x, -z);
+}
+
+APORTES.forEach(agregar);
+
+/* Aportes propios, guardados solo en este dispositivo */
+const CLAVE = 'open-belen-mis-aportes';
+let mios = [];
+try { mios = JSON.parse(localStorage.getItem(CLAVE) || '[]'); if (!Array.isArray(mios)) mios = []; } catch (e) { mios = []; }
+mios.forEach(agregar);
+aplicarSombreado();
+function guardarMios() { try { localStorage.setItem(CLAVE, JSON.stringify(mios)); } catch (e) {} }
+
+const contador = document.getElementById('contador');
+function actualizarContador() {
+  contador.textContent = APORTES.length + ' aportes de ejemplo' + (mios.length ? ' + ' + mios.length + (mios.length === 1 ? ' tuyo' : ' tuyos') : '');
+}
+actualizarContador();
+
+/* ============================================================
+   5. INTERACCIÓN: tocar figuras y estrellas
+   ============================================================ */
+const ficha = document.getElementById('ficha'), relato = document.getElementById('relato');
+const rayo = new THREE.Raycaster(), punto = new THREE.Vector2(), plano = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+let enMano = null;      /* figura recién sumada que se puede mover tocando el suelo */
+let inicioToque = null;
+
+function mostrarFicha(a) {
+  ficha.querySelector('b').textContent = (NOMBRES[a.tipo] || 'Aporte') + ' de ' + (a.autor || 'alguien');
+  ficha.querySelector('span').textContent = a.intencion ? '«' + a.intencion + '»' : '';
+  ficha.hidden = false;
+}
+lienzo.addEventListener('pointerdown', function (e) { inicioToque = { x: e.clientX, y: e.clientY, t: Date.now() }; });
+lienzo.addEventListener('pointerup', function (e) {
+  if (!inicioToque || recorrido) return;
+  const dx = e.clientX - inicioToque.x, dy = e.clientY - inicioToque.y;
+  const esToque = dx * dx + dy * dy < 64 && Date.now() - inicioToque.t < 500;
+  inicioToque = null;
+  if (!esToque) return;
+  const r = lienzo.getBoundingClientRect();
+  punto.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+  rayo.setFromCamera(punto, camera);
+  if (enMano) {
+    const p = new THREE.Vector3();
+    if (rayo.ray.intersectPlane(plano, p) && p.length() < 19) {
+      const a = enMano.userData.aporte;
+      a.x = Math.round(p.x * 10) / 10; a.z = Math.round(p.z * 10) / 10;
+      ubicar(enMano, a.x, a.z);
+      guardarMios();
+      document.getElementById('linea').textContent = lineaDe(a);
+    }
+    return;
+  }
+  const hits = rayo.intersectObjects(tocables, true);
+  if (!hits.length) { ficha.hidden = true; return; }
+  let o = hits[0].object;
+  while (o && !o.userData.aporte) o = o.parent;
+  if (o) mostrarFicha(o.userData.aporte);
+});
+
+/* ============================================================
+   6. RECORRIDO VIRTUAL
+   ============================================================ */
+const PARADAS = [
+  { pos: [0, 15, 36], mira: [0, 4, 0], texto: 'Open Belén: un pesebre que construimos entre todos.' },
+  { pos: [-13, 3.5, 11], mira: [-8, 1, -1], texto: 'Cada casita, cada oveja y cada palmera es el aporte de alguien.' },
+  { pos: [5, 2.8, 13], mira: [11.5, 1.6, 13], texto: 'Los Reyes ya vienen en camino.' },
+  { pos: [0, 5, 15], mira: [0, 17, -30], texto: 'Cada estrella guarda una intención. Tocá una para leerla.' },
+  { pos: [0, 1.9, 6.2], mira: [0, 1.2, 0], texto: 'En el centro, lo esencial.' },
+  { pos: [0, 7, 22], mira: [0, 2.6, 0], texto: 'Hagamos Belén juntos.' },
+];
+const DURACION = 5.2;
+let recorrido = null;
+const btnRecorrido = document.getElementById('btnRecorrido');
+function iniciarRecorrido() {
+  cerrarHojas(); ficha.hidden = true;
+  recorrido = { i: 0, t: 0, desdePos: camera.position.clone(), desdeMira: controls.target.clone() };
+  controls.enabled = false;
+  btnRecorrido.textContent = 'Detener';
+  relato.textContent = PARADAS[0].texto; relato.hidden = false;
+}
+function terminarRecorrido() {
+  recorrido = null; controls.enabled = true; relato.hidden = true;
+  btnRecorrido.textContent = 'Recorrido';
+}
+btnRecorrido.addEventListener('click', function () { recorrido ? terminarRecorrido() : iniciarRecorrido(); });
+const vPos = new THREE.Vector3(), vMira = new THREE.Vector3();
+function avanzarRecorrido(dt) {
+  const p = PARADAS[recorrido.i];
+  recorrido.t += dt / DURACION;
+  const u = Math.min(recorrido.t / 0.8, 1), k = u * u * (3 - 2 * u);   /* viaja 80 %, contempla 20 % */
+  camera.position.lerpVectors(recorrido.desdePos, vPos.fromArray(p.pos), k);
+  controls.target.lerpVectors(recorrido.desdeMira, vMira.fromArray(p.mira), k);
+  camera.lookAt(controls.target);
+  if (recorrido.t >= 1) {
+    if (recorrido.i === PARADAS.length - 1) { terminarRecorrido(); return; }
+    recorrido.desdePos = camera.position.clone(); recorrido.desdeMira = controls.target.clone();
+    recorrido.i++; recorrido.t = 0;
+    relato.textContent = PARADAS[recorrido.i].texto;
+  }
+}
+
+/* ============================================================
+   7. HOJAS: Aportar y Guía
+   ============================================================ */
+const hojaAportar = document.getElementById('hojaAportar'), hojaGuia = document.getElementById('hojaGuia');
+function cerrarHojas() { hojaAportar.hidden = true; hojaGuia.hidden = true; enMano = null; }
+document.querySelectorAll('[data-cerrar]').forEach(function (b) { b.addEventListener('click', cerrarHojas); });
+document.getElementById('btnGuia').addEventListener('click', function () {
+  if (recorrido) terminarRecorrido();
+  const abrir = hojaGuia.hidden; cerrarHojas(); hojaGuia.hidden = !abrir; ficha.hidden = true;
+});
+document.getElementById('btnAportar').addEventListener('click', function () {
+  if (recorrido) terminarRecorrido();
+  const abrir = hojaAportar.hidden; cerrarHojas(); hojaAportar.hidden = !abrir; ficha.hidden = true;
+  if (abrir) mostrarForm();
+});
+
+let tipoElegido = 'estrella';
+const cajaTipos = document.getElementById('tipos');
+const COLOR_BASE = { casa: '#d8b892', oveja: '#f1ece2', palmera: '#3f8f4f', pastor: '#7a5b3a', estrella: '#ffe08a' };
+Object.keys(NOMBRES).forEach(function (t) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.textContent = NOMBRES[t]; b.dataset.tipo = t;
+  b.addEventListener('click', function () { elegirTipo(t); });
+  cajaTipos.appendChild(b);
+});
+function elegirTipo(t) {
+  tipoElegido = t;
+  cajaTipos.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.tipo === t)); });
+  document.getElementById('lIntencion').hidden = t !== 'estrella';
+  document.getElementById('lColor').hidden = t === 'estrella';
+  document.getElementById('fColor').value = COLOR_BASE[t];
+}
+function mostrarForm() {
+  enMano = null;
+  document.getElementById('pasoForm').hidden = false;
+  document.getElementById('pasoListo').hidden = true;
+  elegirTipo(tipoElegido);
+}
+function lineaDe(a) {
+  const partes = ["tipo:" + JSON.stringify(a.tipo), "autor:" + JSON.stringify(a.autor)];
+  if (a.tipo === 'estrella') partes.push("intencion:" + JSON.stringify(a.intencion || ''));
+  else { partes.push("x:" + a.x, "z:" + a.z, "color:" + JSON.stringify(a.color)); }
+  return "{ " + partes.join(", ") + " },";
+}
+document.getElementById('btnSumar').addEventListener('click', function () {
+  const autor = document.getElementById('fAutor').value.trim() || 'Anónimo';
+  const a = { tipo: tipoElegido, autor: autor };
+  if (tipoElegido === 'estrella') {
+    a.intencion = document.getElementById('fIntencion').value.trim();
+  } else {
+    const ang = Math.random() * Math.PI * 2, r = 6 + Math.random() * 7;
+    a.x = Math.round(Math.cos(ang) * r * 10) / 10;
+    a.z = Math.round((Math.sin(ang) * r * 0.6 + 4) * 10) / 10;
+    a.color = document.getElementById('fColor').value;
+  }
+  const g = agregar(a);
+  aplicarSombreado();
+  mios.push(a); guardarMios(); actualizarContador();
+  enMano = tipoElegido === 'estrella' ? null : g;
+  document.getElementById('msgListo').textContent = tipoElegido === 'estrella'
+    ? 'Tu estrella ya brilla en el cielo de Belén.'
+    : 'Tu ' + NOMBRES[tipoElegido].toLowerCase() + ' ya está en Belén. Tocá el suelo para moverla de lugar.';
+  document.getElementById('linea').textContent = lineaDe(a);
+  document.getElementById('pasoForm').hidden = true;
+  document.getElementById('pasoListo').hidden = false;
+  document.getElementById('fIntencion').value = '';
+});
+document.getElementById('btnOtro').addEventListener('click', mostrarForm);
+
+function copiar(boton, texto, etiqueta) {
+  const listo = function (ok) {
+    boton.textContent = ok ? 'Copiado' : 'Mantené apretado el texto para copiarlo';
+    setTimeout(function () { boton.textContent = etiqueta; }, 2200);
+  };
+  try { navigator.clipboard.writeText(texto).then(function () { listo(true); }, function () { listo(false); }); }
+  catch (e) { listo(false); }
+}
+document.getElementById('btnCopiarLinea').addEventListener('click', function () {
+  copiar(this, document.getElementById('linea').textContent, 'Copiar mi línea');
+});
+document.getElementById('btnCopiarPrompt').addEventListener('click', function () {
+  copiar(this, document.getElementById('prompt').textContent, 'Copiar el pedido');
+});
+
+/* ============================================================
+   8. BUCLE
+   ============================================================ */
+function ajustar() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.fov = w < h ? 68 : 55;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', ajustar);
+ajustar();
+
+const reloj = new THREE.Clock();
+function cuadro() {
+  const dt = Math.min(reloj.getDelta(), 0.1), t = reloj.elapsedTime;
+  if (recorrido) avanzarRecorrido(dt); else controls.update();
+  for (let i = 0; i < estrellas.length; i++) {
+    const e = estrellas[i], s = 1 + Math.sin(t * 1.6 + e.userData.fase) * 0.18;
+    e.children[0].scale.setScalar(s);
+    e.children[0].rotation.y = t * 0.4 + e.userData.fase;
+  }
+  if (window.__estrellaGuia) window.__estrellaGuia.rotation.z = Math.PI / 4 + t * 0.3;
+  const parpadeo = 0.85 + Math.sin(t * 9) * 0.08 + Math.sin(t * 23) * 0.07;
+  luzFogata.intensity = 1.3 * parpadeo; luzPortal.intensity = 1.5 * (0.96 + Math.sin(t * 5) * 0.04);
+  for (let i = 0; i < llamas.length; i++) llamas[i].scale.set(1, parpadeo + i * 0.05 * Math.sin(t * 13 + i), 1);
+  renderer.render(scene, camera);
+  requestAnimationFrame(cuadro);
+}
+cuadro();
+</script>
+</body>
+</html>
