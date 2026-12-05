@@ -31,17 +31,25 @@ header small{display:inline-block;margin-top:6px;font-size:.72rem;color:var(--su
 </header>
 
 <style>
-#ficha,#relato{position:fixed;left:12px;right:12px;bottom:84px;margin:0 auto;max-width:460px;background:var(--panel);border:1px solid var(--borde);border-radius:14px;padding:12px 14px;text-align:center}
+#panelRecorrido{position:fixed;left:12px;right:12px;bottom:84px;margin:0 auto;max-width:460px;pointer-events:none}
+#ficha,#relato{background:var(--panel);border:1px solid var(--borde);border-radius:14px;padding:12px 14px;text-align:center;pointer-events:auto}
+#ficha:not([hidden])+#relato{margin-top:8px}
 #ficha b{display:block;color:var(--oro);font-size:.9rem}
 #ficha span{display:block;margin-top:4px;font-family:Georgia,serif;font-style:italic;font-size:1.02rem}
 #relato{font-family:Georgia,serif;font-size:1.08rem;border-color:var(--oro)}
+#btnContinuar{margin:8px auto 0;padding:6px 14px;border-radius:99px;border:1px solid var(--oro);background:var(--oro);color:#2a1d00;font-weight:600;cursor:pointer}
 nav{position:fixed;left:0;right:0;bottom:0;display:flex;gap:8px;justify-content:center;padding:12px 12px calc(14px + env(safe-area-inset-bottom,0px));background:linear-gradient(rgba(10,16,48,0),rgba(10,16,48,.9))}
 nav button{flex:1;max-width:150px;padding:12px 8px;border-radius:99px;border:1px solid var(--borde);background:var(--panel);font-weight:600;font-size:.92rem;cursor:pointer}
 #btnSombra{position:fixed;top:92px;right:12px;padding:7px 12px;border-radius:99px;border:1px solid var(--borde);background:var(--panel);font-size:.78rem;cursor:pointer}
 nav button.principal{background:var(--oro);color:#2a1d00;border-color:var(--oro)}
 </style>
-<div id="ficha" hidden><b></b><span></span></div>
-<div id="relato" hidden></div>
+<div id="panelRecorrido">
+  <div id="ficha" hidden><b></b><span></span></div>
+  <div id="relato" hidden>
+    <div id="textoRelato" aria-live="polite"></div>
+    <button id="btnContinuar" type="button" hidden>Continuar</button>
+  </div>
+</div>
 <button id="btnSombra">Sombreado</button>
 <nav>
   <button id="btnRecorrido">Recorrido</button>
@@ -694,6 +702,7 @@ actualizarContador();
    5. INTERACCIÓN: tocar figuras y estrellas
    ============================================================ */
 const ficha = document.getElementById('ficha'), relato = document.getElementById('relato');
+const textoRelato = document.getElementById('textoRelato');
 const rayo = new THREE.Raycaster(), punto = new THREE.Vector2(), plano = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 let enMano = null;      /* figura recién sumada que se puede mover tocando el suelo */
 let inicioToque = null;
@@ -705,11 +714,11 @@ function mostrarFicha(a) {
 }
 lienzo.addEventListener('pointerdown', function (e) { inicioToque = { x: e.clientX, y: e.clientY, t: Date.now() }; });
 lienzo.addEventListener('pointerup', function (e) {
-  if (!inicioToque || recorrido) return;
+  if (!inicioToque) return;
   const dx = e.clientX - inicioToque.x, dy = e.clientY - inicioToque.y;
   const esToque = dx * dx + dy * dy < 64 && Date.now() - inicioToque.t < 500;
   inicioToque = null;
-  if (!esToque) return;
+  if (!esToque || (recorrido && !recorrido.enPausa)) return;
   const r = lienzo.getBoundingClientRect();
   punto.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
   rayo.setFromCamera(punto, camera);
@@ -724,7 +733,7 @@ lienzo.addEventListener('pointerup', function (e) {
     }
     return;
   }
-  const hits = rayo.intersectObjects(tocables, true);
+  const hits = rayo.intersectObjects(recorrido ? estrellas : tocables, true);
   if (!hits.length) { ficha.hidden = true; return; }
   let o = hits[0].object;
   while (o && !o.userData.aporte) o = o.parent;
@@ -738,27 +747,41 @@ const PARADAS = [
   { pos: [0, 15, 36], mira: [0, 4, 0], texto: 'Open Belén: un pesebre que construimos entre todos.' },
   { pos: [-13, 3.5, 11], mira: [-8, 1, -1], texto: 'Cada casita, cada oveja y cada palmera es el aporte de alguien.' },
   { pos: [5, 2.8, 13], mira: [11.5, 1.6, 13], texto: 'Los Reyes ya vienen en camino.' },
-  { pos: [0, 5, 15], mira: [0, 17, -30], texto: 'Cada estrella guarda una intención. Tocá una para leerla.' },
+  { pos: [0, 5, 15], mira: [0, 17, -30], texto: 'Cada estrella guarda una intención. Tocá una para leerla.', interactiva: true },
   { pos: [0, 1.9, 6.2], mira: [0, 1.2, 0], texto: 'En el centro, lo esencial.' },
   { pos: [0, 7, 22], mira: [0, 2.6, 0], texto: 'Hagamos Belén juntos.' },
 ];
 const DURACION = 5.2;
 let recorrido = null;
 const btnRecorrido = document.getElementById('btnRecorrido');
+const btnContinuar = document.getElementById('btnContinuar');
 function iniciarRecorrido() {
   cerrarHojas(); ficha.hidden = true;
-  recorrido = { i: 0, t: 0, desdePos: camera.position.clone(), desdeMira: controls.target.clone() };
+  recorrido = { i: 0, t: 0, enPausa: false, desdePos: camera.position.clone(), desdeMira: controls.target.clone() };
   controls.enabled = false;
   btnRecorrido.textContent = 'Detener';
-  relato.textContent = PARADAS[0].texto; relato.hidden = false;
+  textoRelato.textContent = PARADAS[0].texto; relato.hidden = false;
 }
 function terminarRecorrido() {
   recorrido = null; controls.enabled = true; relato.hidden = true;
+  ficha.hidden = true; btnContinuar.hidden = true;
   btnRecorrido.textContent = 'Recorrido';
 }
+function siguienteParada() {
+  if (recorrido.i === PARADAS.length - 1) { terminarRecorrido(); return; }
+  recorrido.desdePos.copy(camera.position);
+  recorrido.desdeMira.copy(controls.target);
+  recorrido.i++; recorrido.t = 0; recorrido.enPausa = false;
+  ficha.hidden = true; btnContinuar.hidden = true;
+  textoRelato.textContent = PARADAS[recorrido.i].texto;
+}
 btnRecorrido.addEventListener('click', function () { recorrido ? terminarRecorrido() : iniciarRecorrido(); });
+btnContinuar.addEventListener('click', function () {
+  if (recorrido && recorrido.enPausa) siguienteParada();
+});
 const vPos = new THREE.Vector3(), vMira = new THREE.Vector3();
 function avanzarRecorrido(dt) {
+  if (recorrido.enPausa) return;
   const p = PARADAS[recorrido.i];
   recorrido.t += dt / DURACION;
   const u = Math.min(recorrido.t / 0.8, 1), k = u * u * (3 - 2 * u);   /* viaja 80 %, contempla 20 % */
@@ -766,10 +789,12 @@ function avanzarRecorrido(dt) {
   controls.target.lerpVectors(recorrido.desdeMira, vMira.fromArray(p.mira), k);
   camera.lookAt(controls.target);
   if (recorrido.t >= 1) {
-    if (recorrido.i === PARADAS.length - 1) { terminarRecorrido(); return; }
-    recorrido.desdePos = camera.position.clone(); recorrido.desdeMira = controls.target.clone();
-    recorrido.i++; recorrido.t = 0;
-    relato.textContent = PARADAS[recorrido.i].texto;
+    if (p.interactiva) {
+      recorrido.enPausa = true;
+      btnContinuar.hidden = false;
+    } else {
+      siguienteParada();
+    }
   }
 }
 
