@@ -22,3 +22,11 @@ La aplicación vive en [index.html](index.html) y usa Three.js r128 desde CDN. L
 - `CONSTRUCTORES` contiene una función por tipo. Cada función recibe el aporte y devuelve un `THREE.Group` apoyado en `y = 0` y orientado hacia `+z`. El motor lo ubica en la escena.
 
 GitHub Pages sirve la raíz de la rama `main` como sitio estático.
+
+## Servicio de aportes en Convex
+
+Las funciones de `convex/` prueban y guardan los aportes compartidos. El formulario del sitio todavía usa el guardado local. El proceso de Convex es independiente de GitHub Pages.
+
+- Con `npm ci` y `npm test` podés probar la publicación, el retiro administrativo, el límite de 30 segundos y la validación de entradas. Las pruebas simulan la respuesta de Turnstile.
+- La acción `aportes:publicar` espera un token de Turnstile con la acción `aportar` y el identificador anónimo en `cData`. En el panel de Convex se configuran `TURNSTILE_SECRET_KEY` y `TURNSTILE_HOSTNAME`. Las claves privadas de Turnstile y de despliegue se configuran en sus entornos correspondientes.
+- Desde el panel de Convex se puede retirar un aporte borrando su registro de la tabla `aportes`.
